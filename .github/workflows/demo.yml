@@ -5,12 +5,15 @@ name: Record demo
 on:
   push:
     branches: [main]
+    # Not the lockfile: every dependency update would want a new GIF.
     paths:
       - ".github/workflows/demo.yml"
       - "scripts/demo/**"
       - "src/**"
       - "worker/**"
       - "index.html"
+      - "vite.config.ts"
+      - "postcss.config.js"
       - "!**/*.test.ts"
   pull_request:
     paths:

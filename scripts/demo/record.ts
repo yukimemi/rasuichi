@@ -192,16 +192,18 @@ async function film(page: Page, dir: string): Promise<() => Promise<Frame[]>> {
   const cdp = await page.context().newCDPSession(page);
   const frames: Frame[] = [];
   const writes: Promise<void>[] = [];
+  let failure: unknown = null;
   cdp.on("Page.screencastFrame", ({ data, metadata, sessionId }) => {
     const file = join(dir, `${String(frames.length).padStart(6, "0")}.png`);
     frames.push({ at: (metadata.timestamp ?? Date.now() / 1000) * 1000, file });
-    writes.push(writeFile(file, Buffer.from(data, "base64")));
+    writes.push(writeFile(file, Buffer.from(data, "base64")).catch((error) => void (failure ??= error)));
     cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
   });
   await cdp.send("Page.startScreencast", { format: "png", maxWidth: VIEWPORT.width, maxHeight: VIEWPORT.height });
   return async () => {
     await cdp.send("Page.stopScreencast");
     await Promise.all(writes);
+    if (failure) throw failure;
     return frames;
   };
 }
