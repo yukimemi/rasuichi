@@ -13,18 +13,19 @@ const TAP = `registerProcessor("tap", class extends AudioWorkletProcessor {
   }
 });`;
 
-let tapReady: Promise<void> | null = null;
+/** Each audio context needs the module once. */
+const taps = new WeakMap<AudioContext, Promise<void>>();
 
 function loadTap(ctx: AudioContext) {
-  if (!tapReady) {
+  let ready = taps.get(ctx);
+  if (!ready) {
     const url = URL.createObjectURL(new Blob([TAP], { type: "text/javascript" }));
-    tapReady = ctx.audioWorklet.addModule(url).finally(() => URL.revokeObjectURL(url));
+    ready = ctx.audioWorklet.addModule(url).finally(() => URL.revokeObjectURL(url));
+    taps.set(ctx, ready);
     // A failed load must not spoil the next try.
-    tapReady.catch(() => {
-      tapReady = null;
-    });
+    ready.catch(() => taps.delete(ctx));
   }
-  return tapReady;
+  return ready;
 }
 
 /** An open microphone, recording against the audio context's own clock. */

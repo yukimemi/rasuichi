@@ -84,6 +84,9 @@ export class Bgm {
       silence(deck);
       return;
     }
+    for (const playing of [outgoing, deck])
+      // The audio context was replaced under it.
+      if (playing?.bus && playing.bus.context !== audio.ctx) silence(playing);
     if (outgoing) {
       // Held until the new song is actually sounding, so a clock corrected
       // backwards moves the handover instead of leaving a gap.
