@@ -134,7 +134,12 @@ export type ServerMessage =
   | { t: "soundcheck"; at: number }
   | { t: "tune"; listener: string; slots: TuningSlot[]; endsAt: number }
   /** `shift` is null when this phone could not be compared; `fault` is set if it was the reason. */
-  | { t: "tuned"; shift: number | null; fault: TuningFault | null; missed: string[] }
+  | {
+      t: "tuned";
+      shift: number | null;
+      fault: TuningFault | null;
+      faults: { name: string; fault: TuningFault }[];
+    }
   | { t: "denied"; reason: Denial };
 
 /** Head start that lets every phone hear about an event before it plays. */

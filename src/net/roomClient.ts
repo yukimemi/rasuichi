@@ -191,28 +191,30 @@ export class RoomClient {
     }, left);
   }
 
-  private finishTuning({ shift, fault, missed }: Extract<ServerMessage, { t: "tuned" }>) {
+  private finishTuning({ shift, fault, faults }: Extract<ServerMessage, { t: "tuned" }>) {
+    const details = faults.length && (this.listened || fault === null)
+      ? `（${faults.map(({ name, fault }) =>
+        `${name}：${fault === "unheard" ? "聞き取り不足" : "タイミングが不安定"}`,
+      ).join("、")}）`
+      : "";
     if (shift === null) {
-      if (fault === "unsteady")
-        return this.announce("このスマホの音は聞こえましたが、タイミングが安定しません。もう一度試してください");
-      if (fault === "unheard")
-        return this.announce(
-          this.listened
+      const guidance = fault === "unsteady"
+        ? "このスマホの音は聞こえましたが、タイミングが安定しません。もう一度試してください"
+        : fault === "unheard"
+          ? this.listened
             ? "このスマホは自分の音を聞き取れませんでした。別のスマホで「自動で合わせる」を押してみてください"
-            : "このスマホの音を聞き取れませんでした。音量を上げて近づけてください",
-        );
-      return this.announce(
-        `${missed.join("・") || "ほかのスマホ"} の音を聞き取れず、合わせられませんでした。音量を上げて近づけてください`,
-      );
+            : "このスマホの音を聞き取れませんでした。音量を上げて近づけてください"
+          : "安定して聞き取れたスマホが2台に満たず、合わせられませんでした。音量を上げて近づけるか、もう一度試してください";
+      return this.announce(guidance + details);
     }
     const wanted = getPrefs().audioOffset + Math.round(shift);
     const audioOffset = Math.max(-AUDIO_OFFSET_LIMIT, Math.min(AUDIO_OFFSET_LIMIT, wanted));
     setPrefs({ audioOffset });
     this.announce(
       wanted !== audioOffset
-        ? "遅れが大きすぎて合わせきれません。Bluetooth を切ってみてください"
-        : missed.length
-          ? `合わせました(聞こえなかった: ${missed.join("・")})`
+        ? "遅れが大きすぎて合わせきれません。Bluetooth を切ってみてください" + details
+        : details
+          ? `合わせました${details}`
           : "みんなの音を合わせました!",
     );
   }
