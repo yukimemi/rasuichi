@@ -403,7 +403,8 @@ export function nextAction(room: RoomState): NextAction | null {
     else {
       if (room.turnLimit) at = room.openedAt + room.turnLimit * 1000;
       if (!player.connected) {
-        const limit = Math.max(room.openedAt, player.droppedAt) + DROPPED_MS;
+        // A call or catch shown meanwhile is not theirs to lose the turn over.
+        const limit = Math.max(room.busyUntil, Math.max(room.openedAt, player.droppedAt) + DROPPED_MS);
         if (limit < at) at = limit;
         dropped = true;
       }
