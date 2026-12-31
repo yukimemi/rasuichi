@@ -47,6 +47,8 @@ function chooseCards(game: Game, seat: number): Card[] | null {
     const left = hand.filter((c) => c !== lead && !rest.includes(c));
     // The last card down sets the colour, so finish on one we hold plenty of.
     rest.sort((a, b) => countColor(left, colorOf(a)!) - countColor(left, colorOf(b)!));
+    // Symbols may not end the round, so keep one back.
+    if (game.rules.symbolFinish && isSymbol(lead) && !left.length) rest.pop();
     const play = resolvePlay([lead, ...rest], field, hand.length);
     if (typeof play === "string") continue;
     const color = colorOf(play[play.length - 1]) ?? favourite(left);

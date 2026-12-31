@@ -5,6 +5,7 @@ import {
   type Color,
   DECK_SIZE,
   DRAW_TWO,
+  handPoints,
   makeCard,
   makeWild,
   REVERSE,
@@ -17,6 +18,7 @@ import {
   catchOut,
   challenge,
   drawCards,
+  fieldOf,
   finalOrder,
   type Game,
   type GameEvent,
@@ -28,6 +30,7 @@ import {
   topOf,
   waitingSeats,
 } from "./engine.ts";
+import { resolvePlay, usableCards } from "./plays.ts";
 import { DEFAULT_RULES, type RuleFlag, type Rules } from "./rules.ts";
 
 const RED: Color = 0;
@@ -262,6 +265,21 @@ describe("the last card", () => {
     expect(game.seats[1].hand).toHaveLength(3);
   });
 
+  it("bites the last player standing too when playing on", () => {
+    const game = table([[makeCard(RED, DRAW_TWO)], [makeCard(BLUE, 1)]], { playOn: true, stack: true });
+    const events = ok(play(game, 0, [makeCard(RED, DRAW_TWO)]));
+    expect(types(events)).toEqual(["play", "draw", "finish", "over"]);
+    expect(game.seats[1].hand).toHaveLength(3);
+    expect(game.earned[0]).toBe(handPoints(game.seats[1].hand));
+  });
+
+  it("does not stop a CPU from playing all but one of its symbols", () => {
+    const skips = [makeCard(RED, SKIP), makeCard(BLUE, SKIP)];
+    const game = table([skips, junk, junk], { symbolFinish: true, multi: true });
+    expect(types(actForSeat(game, 0, () => 0))).toContain("play");
+    expect(game.seats[0].hand).toHaveLength(1);
+  });
+
   it("must be a number under the symbol rule", () => {
     const game = table([[makeCard(RED, SKIP)], junk], { symbolFinish: true });
     expect(play(game, 0, [makeCard(RED, SKIP)])).toBe("symbolFinish");
@@ -288,6 +306,17 @@ describe("wild house rules", () => {
     expect(types(ok(play(game, 2, [twin])))).toEqual(["jumpIn", "play"]);
     expect(game.turn).toBe(3);
     expect(play(table([junk, [twin, ...junk]]), 1, [twin])).toBe("notYourTurn");
+  });
+
+  it("offers only the identical card out of turn", () => {
+    const twin = makeCard(RED, 5, 1);
+    const others = [makeCard(BLUE, 5), makeCard(RED, 8), makeWild(false)];
+    const field = { ...fieldOf(table([junk], { jumpIn: true, multi: true })), jumping: true };
+    const hand = [twin, ...others];
+    expect([...usableCards(hand, field)]).toEqual([twin]);
+    expect(resolvePlay([twin], field, 4)).toEqual([twin]);
+    for (const card of others) expect(resolvePlay([card], field, 4)).toBe("jumpIn");
+    expect(resolvePlay([twin, others[0]], field, 4)).toBe("jumpIn");
   });
 
   it("trades hands on a 7", () => {

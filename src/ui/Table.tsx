@@ -4,7 +4,6 @@ import {
   COLOR_MARKS,
   COLOR_NAMES,
   COLORS,
-  colorOf,
   isWild,
   valueOf,
 } from "../game/cards.ts";
@@ -21,6 +20,7 @@ const WHY: Record<Illegal, string> = {
   penalty: "ドローカードを重ねるか、引くか",
   noMatch: "色か数字を合わせて",
   symbolFinish: "記号ではあがれない! 1枚引こう",
+  jumpIn: "割り込めるのは、場とまったく同じカードだけ",
 };
 
 /** What this player can do right now. */
@@ -30,9 +30,9 @@ export function Table({ client, snapshot }: { client: RoomClient; snapshot: Snap
   const [picked, setPicked] = useState<readonly Card[]>([]);
   const [armed, setArmed] = useState(false);
   const [choosingColor, setChoosingColor] = useState(false);
-  /** The top card when this player last shouted; one shout per card. */
-  const [shoutedOver, setShoutedOver] = useState<Card | null>(null);
-  const { view, pile, busy, gifts } = snapshot;
+  /** Whose forgotten call this player has already shouted about. */
+  const [shoutedAt, setShoutedAt] = useState<string | null>(null);
+  const { view, pile, busy, gifts, status } = snapshot;
   const table = view?.table;
   if (!view || !table) return null;
 
@@ -44,27 +44,26 @@ export function Table({ client, snapshot }: { client: RoomClient; snapshot: Snap
   // Tap order matters: the last card of a set decides the colour.
   const chosen = picked.filter((c) => table.hand.includes(c));
 
-  const acting = !busy && table.waitingFor.includes(you);
-  const twins =
-    rules.jumpIn && !busy && !acting && !table.penalty && !table.swapper && !isWild(table.top)
-      ? table.hand.filter(
-          (c) => colorOf(c) === colorOf(table.top) && valueOf(c) === valueOf(table.top),
-        )
-      : [];
-  const mode: Mode = acting ? "turn" : twins.length ? "jumpIn" : "watch";
+  const myTurn = table.waitingFor.includes(you);
+  const acting = !busy && myTurn;
+  // The turn can slip away (a jump-in, the clock) with the colours still open.
+  if (choosingColor && !myTurn) setChoosingColor(false);
+  // A shout may be lost to a pause or a dropped line; offer the button again.
+  if (shoutedAt !== null && (shoutedAt !== table.uncalled || view.paused || status !== "online"))
+    setShoutedAt(null);
   const field: Field = {
     rules,
     top: table.top,
     color: table.color,
     penalty: table.penalty?.kind ?? null,
     drawn: table.drawn,
+    jumping: !myTurn,
   };
-  const usable =
-    mode === "jumpIn"
-      ? new Set(twins)
-      : mode === "turn" && !table.swapper
-        ? usableCards(table.hand, field)
-        : null;
+  const mayPlay =
+    !busy && !table.swapper && (myTurn || (rules.jumpIn && !table.penalty));
+  const playable = mayPlay ? usableCards(table.hand, field) : null;
+  const mode: Mode = acting ? "turn" : playable?.size ? "jumpIn" : "watch";
+  const usable = mode === "watch" ? null : playable;
 
   const send = (message: ClientMessage) => {
     client.send(message);
@@ -81,9 +80,9 @@ export function Table({ client, snapshot }: { client: RoomClient; snapshot: Snap
   };
   const shout = (message: ClientMessage) => {
     client.send(message);
-    setShoutedOver(table.top);
+    setShoutedAt(table.uncalled);
   };
-  const mayShout = table.uncalled !== null && shoutedOver !== table.top;
+  const mayShout = table.uncalled !== null && shoutedAt !== table.uncalled;
   const draw = () => send({ t: "draw" });
   const canDraw = acting && !table.swapper && table.drawn === null;
 

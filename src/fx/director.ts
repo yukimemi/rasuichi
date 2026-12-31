@@ -199,7 +199,8 @@ export function stageEvent(event: GameEvent, view: RoomView): Banner | null {
 
     case "rotate": {
       const seats = view.players.filter((p) => !p.waiting && p.place === null).map((p) => seatCenter(p.id));
-      seats.forEach((from, i) => fly(from, seats[(i + 1) % seats.length], 4));
+      const step = view.table?.dir ?? 1;
+      seats.forEach((from, i) => fly(from, seats[(i + step + seats.length) % seats.length], 4));
       flash("#7a5cff", 0.4, 400);
       return banner("slam", "violet", "全員交換", "手札がぐるっと回る!", 1080);
     }

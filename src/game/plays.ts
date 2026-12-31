@@ -20,9 +20,22 @@ export interface Field {
   penalty: "draw2" | "wild4" | null;
   /** Just drawn: the only card that may be played now. */
   drawn: Card | null;
+  /** Playing out of turn, which takes the very card on top. */
+  jumping: boolean;
 }
 
-export type Illegal = "single" | "mixed" | "drawnOnly" | "penalty" | "noMatch" | "symbolFinish";
+export type Illegal =
+  | "single"
+  | "mixed"
+  | "drawnOnly"
+  | "penalty"
+  | "noMatch"
+  | "symbolFinish"
+  | "jumpIn";
+
+/** Same colour and same value; wilds have no twins. */
+export const isTwin = (card: Card, top: Card) =>
+  !isWild(top) && colorOf(card) === colorOf(top) && valueOf(card) === valueOf(top);
 
 /** Whether `card` can go straight onto the pile. */
 export function follows(card: Card, { rules, top, color, penalty }: Field): boolean {
@@ -39,7 +52,8 @@ export function follows(card: Card, { rules, top, color, penalty }: Field): bool
  * colour; the first has to match, so a matching one is moved up if need be.
  */
 export function resolvePlay(cards: readonly Card[], field: Field, handSize: number): Card[] | Illegal {
-  const { rules, drawn } = field;
+  const { rules, drawn, jumping, top } = field;
+  if (jumping && !cards.every((c) => isTwin(c, top))) return "jumpIn";
   if (cards.length > 1 && !rules.multi) return "single";
   if (cards.some((c) => valueOf(c) !== valueOf(cards[0]))) return "mixed";
   if (drawn !== null && !cards.includes(drawn)) return "drawnOnly";
@@ -51,13 +65,15 @@ export function resolvePlay(cards: readonly Card[], field: Field, handSize: numb
 
 /** Cards that can be part of some legal play right now. */
 export function usableCards(hand: readonly Card[], field: Field): Set<Card> {
-  const { rules, drawn } = field;
+  const { rules, drawn, jumping, top } = field;
   const leads = hand.filter(
     (c) =>
       follows(c, field) &&
+      (!jumping || isTwin(c, top)) &&
       (drawn === null || valueOf(c) === valueOf(drawn)) &&
       !(rules.symbolFinish && hand.length === 1 && isSymbol(c)),
   );
+  if (jumping) return new Set(leads);
   if (!rules.multi) return new Set(drawn === null ? leads : leads.filter((c) => c === drawn));
   const values = new Set(leads.map(valueOf));
   return new Set(hand.filter((c) => values.has(valueOf(c))));
