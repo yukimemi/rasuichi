@@ -33,14 +33,8 @@ export function Room({ client }: { client: RoomClient }) {
   // A muted or sleeping phone hands its instrument to somebody else.
   const performing = useSyncExternalStore(onAudioState, canSound) && audible;
   useEffect(() => {
-    if (online) client.send({ t: "sound", on: performing });
+    if (online) client.setSound(performing);
   }, [client, online, performing]);
-  // Another tab of this browser is the same player; when it goes to sleep it
-  // drops the part for this one too, so a tab still sounding claims it back.
-  const dropped = view !== null && view.bgmMode !== "host" && view.orchestra.size === 0;
-  useEffect(() => {
-    if (online && performing && dropped) client.send({ t: "sound", on: true });
-  }, [client, online, performing, dropped]);
 
   useWakeLock();
 

@@ -62,6 +62,8 @@ export class RoomClient {
   private tuningTimer = 0;
   private measureTimer = 0;
   private mic: Mic | null = null;
+  /** Whether this tab can carry a part, as last told to the server. */
+  private sounding = false;
   private snapshot: Snapshot = {
     status: "connecting",
     reason: null,
@@ -101,6 +103,12 @@ export class RoomClient {
 
   send(message: ClientMessage) {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(message));
+  }
+
+  /** Tells the server whether this tab can carry a part of the music. */
+  setSound(on: boolean) {
+    this.sounding = on;
+    this.send({ t: "sound", on });
   }
 
   /** Opens this phone's microphone, then has everyone chirp in turn. */
@@ -295,6 +303,11 @@ export class RoomClient {
   }
 
   private enqueue(view: RoomView, events: TimedEvent[], applyAt: number) {
+    // Another tab of this browser is the same player; when it goes to sleep it
+    // drops the part for this one too, so a tab still sounding claims it back.
+    // Checked here, not on the staged view, so it happens before the music runs out.
+    if (this.sounding && view.bgmMode !== "host" && view.orchestra.size === 0)
+      this.send({ t: "sound", on: true });
     // Music follows the clock, not the cue sheet: it already knows its start.
     this.bgm.update(view);
     if (!this.snapshot.view) {
