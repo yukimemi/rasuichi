@@ -14,7 +14,7 @@ import {
   valueOf,
   WILD_FOUR,
 } from "./cards.ts";
-import { type Field, follows, type Illegal, resolvePlay } from "./plays.ts";
+import { type Field, follows, type Illegal, isTwin, resolvePlay } from "./plays.ts";
 import type { Rules } from "./rules.ts";
 
 export const HAND_SIZE = 7;
@@ -142,6 +142,7 @@ export const fieldOf = (game: Game): Field => ({
   color: game.color,
   penalty: game.penalty?.kind ?? null,
   drawn: game.drawn,
+  jumping: false,
 });
 
 const isIn = (game: Game, seat: number) => !game.finished.includes(seat);
@@ -177,8 +178,7 @@ export function canJumpIn(game: Game, seat: number, cards: readonly Card[]): boo
     game.rules.jumpIn &&
     isIn(game, seat) &&
     game.penalty === null &&
-    !isWild(top) &&
-    cards.every((c) => colorOf(c) === colorOf(top) && valueOf(c) === valueOf(top))
+    cards.every((c) => isTwin(c, top))
   );
 }
 
@@ -232,7 +232,7 @@ export function playCards(
   const jumping = seat !== game.turn;
   if (jumping && !canJumpIn(game, seat, cards)) return "notYourTurn";
   const field = fieldOf(game);
-  if (jumping) field.drawn = null;
+  if (jumping) Object.assign(field, { drawn: null, jumping });
   const play = resolvePlay(cards, field, player.hand.length);
   if (typeof play === "string") return play;
 
@@ -282,16 +282,16 @@ export function playCards(
   }
 
   if (out) {
+    const ending = !rules.playOn || activeSeats(game).length <= 2;
     // The last card still bites before the hands are counted.
-    if (drawing && !rules.playOn) events.push(suffer(game, nextSeat(game, seat), rng));
+    if (drawing && ending) events.push(suffer(game, nextSeat(game, seat), rng));
     game.finished.push(seat);
     const left = activeSeats(game);
     const points = left.reduce((sum, s) => sum + handPoints(game.seats[s].hand), 0);
     game.earned[seat] = points;
     events.push({ type: "finish", by, place: game.finished.length, points });
-    if (!rules.playOn || left.length < 2) {
+    if (ending) {
       game.phase = "over";
-      game.penalty = null;
       events.push({ type: "over" });
       return events;
     }

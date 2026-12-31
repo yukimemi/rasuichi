@@ -364,14 +364,14 @@ export function handle(
     default: {
       if (room.paused) return "paused";
       if (!game || seat < 0) return "notYourTurn";
-      const before = waitingSeats(game)[0];
       const { openedAt, thinkMs } = room;
       const events = move(game, seat, message, rng);
       if (typeof events === "string") return events;
       const update = advance(room, game, events, now, rng);
-      // Calling or catching is no move: the player to act keeps the same clock.
-      if ((message.t === "call" || message.t === "catch") && waitingSeats(game)[0] === before)
-        Object.assign(room, { openedAt: Math.max(openedAt, room.busyUntil - 1000), thinkMs });
+      // Calling or catching is no move: the player to act keeps the time they
+      // had left, and only the show itself is free.
+      if (message.t === "call" || message.t === "catch")
+        Object.assign(room, { openedAt: openedAt + room.busyUntil - Math.max(now, openedAt), thinkMs });
       return update;
     }
   }
@@ -396,7 +396,10 @@ export function nextAction(room: RoomState): NextAction | null {
     let at = Infinity;
     let dropped = false;
     if (player.token === null || player.auto)
-      at = room.openedAt + room.thinkMs + (game.uncalled === null ? 0 : CATCH_MS);
+      at = Math.max(
+        room.busyUntil,
+        room.openedAt + room.thinkMs + (game.uncalled === null ? 0 : CATCH_MS),
+      );
     else {
       if (room.turnLimit) at = room.openedAt + room.turnLimit * 1000;
       if (!player.connected) {

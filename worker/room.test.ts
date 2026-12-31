@@ -88,6 +88,25 @@ describe("room", () => {
     expect(handle(room, b, { t: "catch" }, usual, rng)).toBe("tooLate");
   });
 
+  it("leaves the player to act only the time they had when somebody calls", () => {
+    const room = createRoom("1234", 0);
+    const a = seat(room, "a");
+    const b = seat(room, "b");
+    must(room, a, { t: "start" });
+    room.turnLimit = 20;
+    const game = room.game!;
+    game.turn = 1;
+    game.uncalled = 0;
+    const now = nextAction(room)!.at - 100;
+    must(room, a, { t: "call" }, now);
+    expect(nextAction(room)!.at).toBe(room.busyUntil + 100);
+    // Before the turn has even opened, the whole of it is still to come.
+    game.uncalled = 0;
+    room.openedAt = room.busyUntil;
+    must(room, b, { t: "catch" }, room.busyUntil - 500);
+    expect(nextAction(room)!.at).toBe(room.busyUntil + 20_000);
+  });
+
   it("lets only the host change rules, and keeps bad values out", () => {
     const room = createRoom("1234", 0);
     const a = seat(room, "a");
