@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ServerClock } from "../net/clock.ts";
+import { PaceCheck } from "./pace.ts";
 import { partsFor } from "./parts.ts";
 import { stepsDue } from "./schedule.ts";
 import { PARTS, SONGS } from "./songs.ts";
@@ -48,6 +49,28 @@ describe("step scheduler", () => {
 
   it("skips what a sleeping phone missed", () => {
     expect(stepsDue(100, 60, STEP)).toMatchObject({ first: 601, restart: false });
+  });
+});
+
+describe("pace check", () => {
+  /** Whether a clock running at `rate`, read with some jitter, gets reported. */
+  function reports(rate: number, seconds = 10) {
+    const pace = new PaceCheck();
+    let off = false;
+    for (let i = 0; i * 0.5 <= seconds; i++)
+      off ||= pace.isOff(i * 0.5 * rate + (i % 3) * 0.02, i * 0.5);
+    return off;
+  }
+
+  it("reports sound that is stretched, squeezed or stuck, and nothing else", () => {
+    expect(reports(1)).toBe(false);
+    for (const rate of [44.1 / 48, 48 / 44.1, 0.5, 0]) expect(reports(rate)).toBe(true);
+  });
+
+  it("forgives a single hiccup", () => {
+    const pace = new PaceCheck();
+    const readings = [[0, 0], [1, 2], [3, 4], [5, 6], [6, 8], [8, 10]];
+    expect(readings.some(([audio, real]) => pace.isOff(audio, real))).toBe(false);
   });
 });
 

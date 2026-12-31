@@ -424,6 +424,9 @@ when starting a new repo.
   lands on top of it.
 - **BGM is a pure function of the server clock** (`src/audio/bgm.ts`). Never
   keep a play position; a phone that joins late has to land on the same beat.
+- **The audio context can be replaced mid-game** (`rebuildWhenOff` in
+  `src/audio/engine.ts`). Ask `getAudio()` every time, and drop nodes whose
+  `context` is not the current one.
 - `RoomState` is stored as-is. Changing its shape strands rooms that are open
   during a deploy.
 - **Merging to `main` deploys to production** (`.github/workflows/deploy.yml`),

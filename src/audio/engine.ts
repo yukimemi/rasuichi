@@ -1,4 +1,5 @@
 import { getPrefs, onPrefs } from "../prefs.ts";
+import { PaceCheck } from "./pace.ts";
 
 export interface Audio {
   ctx: AudioContext;
@@ -15,11 +16,21 @@ let skew: number | null = null;
 /** The microphone is open, which needs a different iOS audio session. */
 let capturing = false;
 const stateListeners = new Set<() => void>();
+const pace = new PaceCheck();
+const PACE_CHECK_MS = 500;
+/** Rebuilding interrupts the music, so a phone it does not help gets longer breaks. */
+let rebuildPause = 15_000;
+let rebuildAfter = 0;
 
-function build(): Audio {
-  const ctx = new AudioContext({ latencyHint: "interactive" });
+const announceState = () => {
+  for (const listener of stateListeners) listener();
+};
+
+function build(latencyHint: AudioContextLatencyCategory): Audio {
+  const ctx = new AudioContext({ latencyHint });
   ctx.onstatechange = () => {
-    for (const listener of stateListeners) listener();
+    pace.reset();
+    announceState();
   };
 
   const limiter = new DynamicsCompressorNode(ctx, {
@@ -59,14 +70,35 @@ function applyVolumes() {
 }
 onPrefs(applyVolumes);
 
+/** Only a new context recovers from a changed sample rate. */
+function rebuildWhenOff() {
+  const running = getAudio();
+  // The recording is timed against the context it was opened on.
+  if (!running || capturing) return pace.reset();
+  const now = performance.now();
+  if (!pace.isOff(running.ctx.currentTime, now / 1000) || now < rebuildAfter) return;
+  rebuildAfter = now + rebuildPause;
+  rebuildPause *= 2;
+  pace.reset();
+  running.ctx.onstatechange = null;
+  void running.ctx.close();
+  // Larger buffers, in case the phone was merely too busy for small ones.
+  audio = build("balanced");
+  applyVolumes();
+  // Without a tap iOS may refuse; the next one unlocks it.
+  unlockAudio();
+  announceState();
+}
+
 /** Must run inside a tap at least once; browsers keep audio locked until then. */
 export function unlockAudio() {
   // iOS otherwise treats Web Audio as a ringtone and the mute switch kills it.
   if (navigator.audioSession)
     navigator.audioSession.type = capturing ? "play-and-record" : "playback";
   if (!audio) {
-    audio = build();
+    audio = build("interactive");
     applyVolumes();
+    setInterval(rebuildWhenOff, PACE_CHECK_MS);
   }
   if (audio.ctx.state !== "running") {
     skew = null;
