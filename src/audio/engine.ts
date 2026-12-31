@@ -14,9 +14,13 @@ let audio: Audio | null = null;
 let skew: number | null = null;
 /** The microphone is open, which needs a different iOS audio session. */
 let capturing = false;
+const stateListeners = new Set<() => void>();
 
 function build(): Audio {
   const ctx = new AudioContext({ latencyHint: "interactive" });
+  ctx.onstatechange = () => {
+    for (const listener of stateListeners) listener();
+  };
 
   const limiter = new DynamicsCompressorNode(ctx, {
     threshold: -10,
@@ -79,6 +83,16 @@ export function setCapturing(on: boolean) {
 
 /** Null until the device can actually make a sound. */
 export const getAudio = () => (audio?.ctx.state === "running" ? audio : null);
+
+/** Whether sound is getting out right now; it stops while the page is hidden. */
+export const canSound = () => getAudio() !== null;
+
+export function onAudioState(listener: () => void) {
+  stateListeners.add(listener);
+  return () => {
+    stateListeners.delete(listener);
+  };
+}
 
 /**
  * The context time that reaches the listener's ears at `localTime`

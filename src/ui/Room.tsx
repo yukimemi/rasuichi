@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { canSound, onAudioState } from "../audio/engine.ts";
 import type { Banner } from "../fx/director.ts";
 import { particles } from "../fx/particles.ts";
 import type { Denial } from "../game/protocol.ts";
@@ -29,10 +30,11 @@ export function Room({ client }: { client: RoomClient }) {
   const online = status === "online";
   const audible = bgmVolume > 0;
 
-  // A muted phone hands its instrument to somebody else.
+  // A muted or sleeping phone hands its instrument to somebody else.
+  const performing = useSyncExternalStore(onAudioState, canSound) && audible;
   useEffect(() => {
-    if (online) client.send({ t: "sound", on: audible });
-  }, [client, online, audible]);
+    if (online) client.send({ t: "sound", on: performing });
+  }, [client, online, performing]);
 
   useWakeLock();
 
