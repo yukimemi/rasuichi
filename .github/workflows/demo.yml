@@ -1,0 +1,82 @@
+name: Record demo
+
+# Films the README GIF. A pull request that touches the recorder gets the result
+# as an artifact; on main it comes back as a pull request of its own.
+on:
+  push:
+    branches: [main]
+    # Not the lockfile: every dependency update would want a new GIF.
+    paths:
+      - ".github/workflows/demo.yml"
+      - "scripts/demo/**"
+      - "src/**"
+      - "worker/**"
+      - "index.html"
+      - "vite.config.ts"
+      - "postcss.config.js"
+      - "!**/*.test.ts"
+  pull_request:
+    paths:
+      - ".github/workflows/demo.yml"
+      - "scripts/demo/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "26.15.1"
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      - name: Install the browser, encoders and emoji
+        run: |
+          pnpm exec playwright-core install --with-deps chromium
+          sudo apt-get install -y --no-install-recommends ffmpeg gifsicle fonts-noto-color-emoji
+      - run: pnpm build
+      - run: pnpm demo --out "$RUNNER_TEMP/demo.gif"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: demo
+          path: ${{ runner.temp }}/demo.gif
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: record
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: demo
+          path: assets
+      # A PAT, because pull requests opened by GITHUB_TOKEN never start CI.
+      - uses: peter-evans/create-pull-request@v8.1.4
+        with:
+          token: ${{ secrets.KATA_APPLY_TOKEN }}
+          branch: automation/demo-gif
+          delete-branch: true
+          add-paths: assets/demo.gif
+          title: "docs: refresh the demo GIF"
+          commit-message: "docs: refresh the demo GIF"
+          body: |
+            Filmed by [this run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) from ${{ github.sha }}.
+
+            Watch the GIF before merging. Nothing is deployed by this pull request.

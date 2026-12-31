@@ -5,6 +5,6 @@
     "lib": ["ES2023"],
     "types": ["@cloudflare/workers-types"]
   },
-  "include": ["worker", "src/game"],
+  "include": ["worker", "src/game", "scripts/demo/worker.ts"],
   "exclude": ["**/*.test.ts"]
 }
