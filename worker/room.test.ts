@@ -262,13 +262,14 @@ describe("room", () => {
     must(room, a, { t: "addBot" });
     const plan = planTuning(room, a, 0);
     if (typeof plan === "string") throw new Error(plan);
-    expect(plan.slots.map((s) => s.id)).toEqual([a, b, a, b]);
+    expect(plan.slots.map((s) => s.id)).toEqual([a, b, a, b, a, b]);
     // One run at a time, and only its listener has a say in the outcome.
     expect(planTuning(room, b, 1)).toBe("tuning");
     expect(handle(room, a, { t: "start" }, 1, rng)).toBe("tuning");
-    expect(finishTuning(room, b, { [a]: 99 }, plan.endsAt)).toBe("badMessage");
-    expect(finishTuning(room, a, { [a]: 5, [b]: "x", p9: 1 }, plan.endsAt)).toEqual(
-      new Map([[a, 5], [b, null]]),
+    expect(finishTuning(room, b, { shifts: { [a]: 99 } }, plan.endsAt)).toBe("badMessage");
+    const report = { shifts: { [a]: 5, [b]: "x", p9: 1 }, faults: { [a]: "x", [b]: "unheard" } };
+    expect(finishTuning(room, a, report, plan.endsAt)).toEqual(
+      new Map([[a, { shift: 5, fault: null }], [b, { shift: null, fault: "unheard" }]]),
     );
     expect(finishTuning(room, a, {}, plan.endsAt)).toBe("badMessage");
     must(room, a, { t: "start" });

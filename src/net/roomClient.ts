@@ -64,6 +64,8 @@ export class RoomClient {
   private tuningTimer = 0;
   private measureTimer = 0;
   private mic: Mic | null = null;
+  /** This phone's microphone was the one listening in the last tuning run. */
+  private listened = false;
   /** Whether this tab can carry a part, as last told to the server. */
   private sounding = false;
   private snapshot: Snapshot = {
@@ -168,7 +170,8 @@ export class RoomClient {
     const you = this.snapshot.view?.you;
     const left = endsAt - this.clock.now();
     // Somebody else got to listen; an open microphone would skew our own chirp.
-    if (listener !== you) this.closeMic();
+    this.listened = listener === you;
+    if (!this.listened) this.closeMic();
     this.bgm.hushUntil(endsAt);
     this.announce("🎤 音を合わせています。静かに…", left + 6000);
     const audio = getAudio();
@@ -181,15 +184,27 @@ export class RoomClient {
     const { mic } = this;
     if (!mic) return;
     this.measureTimer = window.setTimeout(async () => {
-      const shifts = await mic.measure(slots, (at) => this.clock.toLocal(at));
+      const report = await mic.measure(slots, (at) => this.clock.toLocal(at));
       if (this.mic !== mic) return;
       this.closeMic();
-      this.send({ t: "tuned", shifts });
+      this.send({ t: "tuned", ...report });
     }, left);
   }
 
-  private finishTuning({ shift, missed }: Extract<ServerMessage, { t: "tuned" }>) {
-    if (shift === null) return this.announce("このスマホの音を聞き取れませんでした。音量を上げて近づけてください");
+  private finishTuning({ shift, fault, missed }: Extract<ServerMessage, { t: "tuned" }>) {
+    if (shift === null) {
+      if (fault === "unsteady")
+        return this.announce("このスマホの音は聞こえましたが、タイミングが安定しません。もう一度試してください");
+      if (fault === "unheard")
+        return this.announce(
+          this.listened
+            ? "このスマホは自分の音を聞き取れませんでした。別のスマホで「自動で合わせる」を押してみてください"
+            : "このスマホの音を聞き取れませんでした。音量を上げて近づけてください",
+        );
+      return this.announce(
+        `${missed.join("・") || "ほかのスマホ"} の音を聞き取れず、合わせられませんでした。音量を上げて近づけてください`,
+      );
+    }
     const wanted = getPrefs().audioOffset + Math.round(shift);
     const audioOffset = Math.max(-AUDIO_OFFSET_LIMIT, Math.min(AUDIO_OFFSET_LIMIT, wanted));
     setPrefs({ audioOffset });

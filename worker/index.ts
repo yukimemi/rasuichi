@@ -128,12 +128,12 @@ export class Room extends DurableObject<Env> {
     }
 
     if (message.t === "tuned") {
-      const shifts = finishTuning(room, id, message.shifts, now);
-      if (typeof shifts === "string") return send(ws, { t: "denied", reason: shifts });
-      const missed = room.players.filter((p) => shifts.get(p.id) === null).map((p) => p.name);
+      const results = finishTuning(room, id, message, now);
+      if (typeof results === "string") return send(ws, { t: "denied", reason: results });
+      const missed = room.players.filter((p) => results.get(p.id)?.fault).map((p) => p.name);
       for (const peer of this.ctx.getWebSockets()) {
-        const shift = shifts.get((peer.deserializeAttachment() as string | null) ?? "");
-        if (shift !== undefined) send(peer, { t: "tuned", shift, missed });
+        const result = results.get((peer.deserializeAttachment() as string | null) ?? "");
+        if (result) send(peer, { t: "tuned", ...result, missed });
       }
       return this.save();
     }
