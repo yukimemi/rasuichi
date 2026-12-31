@@ -21,6 +21,8 @@ const PACE_CHECK_MS = 500;
 /** Rebuilding interrupts the music, so a phone it does not help gets longer breaks. */
 let rebuildPause = 15_000;
 let rebuildAfter = 0;
+/** The replacement, built but not yet allowed to play; the old context keeps going meanwhile. */
+let pending: Audio | null = null;
 
 const announceState = () => {
   for (const listener of stateListeners) listener();
@@ -75,18 +77,37 @@ function rebuildWhenOff() {
   const running = getAudio();
   // The recording is timed against the context it was opened on.
   if (!running || capturing) return pace.reset();
+  if (pending) {
+    // Without a tap the browser may refuse to start it; the next one unlocks it.
+    if (pending.ctx.state === "running") adopt(pending);
+    return;
+  }
   const now = performance.now();
   if (!pace.isOff(running.ctx.currentTime, now / 1000) || now < rebuildAfter) return;
   rebuildAfter = now + rebuildPause;
   rebuildPause *= 2;
   pace.reset();
-  running.ctx.onstatechange = null;
-  void running.ctx.close();
-  // Larger buffers, in case the phone was merely too busy for small ones.
-  audio = build("balanced");
+  try {
+    // Larger buffers, in case the phone was merely too busy for small ones.
+    pending = build("balanced");
+  } catch {
+    // Out of contexts: music at the wrong speed beats none at all.
+    return;
+  }
+  void pending.ctx.resume();
+}
+
+function adopt(fresh: Audio) {
+  const old = audio;
+  if (old) {
+    old.ctx.onstatechange = null;
+    void old.ctx.close();
+  }
+  pending = null;
+  audio = fresh;
+  skew = null;
+  pace.reset();
   applyVolumes();
-  // Without a tap iOS may refuse; the next one unlocks it.
-  unlockAudio();
   announceState();
 }
 
@@ -104,6 +125,7 @@ export function unlockAudio() {
     skew = null;
     void audio.ctx.resume();
   }
+  if (pending && pending.ctx.state !== "running") void pending.ctx.resume();
 }
 
 export function setCapturing(on: boolean) {
@@ -148,6 +170,8 @@ export function contextTimeAt({ ctx }: Audio, localTime: number): number {
 document.addEventListener("pointerdown", () => audio && unlockAudio(), { passive: true });
 document.addEventListener("visibilitychange", () => {
   if (!audio) return;
-  if (document.hidden) void audio.ctx.suspend();
-  else unlockAudio();
+  if (document.hidden) {
+    void audio.ctx.suspend();
+    if (pending) void pending.ctx.suspend();
+  } else unlockAudio();
 });
