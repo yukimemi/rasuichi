@@ -139,6 +139,8 @@ export type ServerMessage =
       shift: number | null;
       fault: TuningFault | null;
       faults: { name: string; fault: TuningFault }[];
+      /** Names only, for tabs that still run the previous client after a deploy. */
+      missed: string[];
     }
   | { t: "denied"; reason: Denial };
 

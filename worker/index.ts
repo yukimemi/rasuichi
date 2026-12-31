@@ -131,13 +131,21 @@ export class Room extends DurableObject<Env> {
       const results = finishTuning(room, id, message, now);
       if (typeof results === "string") return send(ws, { t: "denied", reason: results });
       const faults: Extract<ServerMessage, { t: "tuned" }>["faults"] = [];
+      const missed: string[] = [];
+      const namesOnly = message.faults === undefined;
       for (const { id, name } of room.players) {
-        const fault = results.get(id)?.fault;
-        if (fault) faults.push({ name, fault });
+        const result = results.get(id);
+        if (!result) continue;
+        if (result.fault) {
+          faults.push({ name, fault: result.fault });
+          missed.push(name);
+        } else if (namesOnly && result.shift === null) {
+          missed.push(name);
+        }
       }
       for (const peer of this.ctx.getWebSockets()) {
         const result = results.get((peer.deserializeAttachment() as string | null) ?? "");
-        if (result) send(peer, { t: "tuned", ...result, faults });
+        if (result) send(peer, { t: "tuned", ...result, faults, missed });
       }
       return this.save();
     }
