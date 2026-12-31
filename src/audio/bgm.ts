@@ -112,14 +112,16 @@ export class Bgm {
       deck.bus.connect(audio.bgm);
     }
     const boost = boostFor(this.parts);
-    for (let step = first; step <= last; step++) {
+    let step = first;
+    for (; step <= last; step++) {
       const at = start + step * stepSeconds;
       if (at >= end) break;
       for (const part of this.parts)
         for (const voice of song.parts[part][step % song.steps])
           perform(audio, deck.bus, song, part, voice, at, boost);
     }
-    deck.next = Math.max(first, last + 1);
+    // Short of `last` when the song is ending, should its end be put off.
+    deck.next = step;
   }
 }
 
