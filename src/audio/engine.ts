@@ -1,0 +1,107 @@
+import { getPrefs, onPrefs } from "../prefs.ts";
+
+export interface Audio {
+  ctx: AudioContext;
+  se: GainNode;
+  bgm: GainNode;
+  /** Send here for a long hall tail. */
+  hall: AudioNode;
+  noise: AudioBuffer;
+}
+
+let audio: Audio | null = null;
+/** Smoothed `contextTime - performance.now() / 1000` at the speaker. */
+let skew: number | null = null;
+/** The microphone is open, which needs a different iOS audio session. */
+let capturing = false;
+
+function build(): Audio {
+  const ctx = new AudioContext({ latencyHint: "interactive" });
+
+  const limiter = new DynamicsCompressorNode(ctx, {
+    threshold: -10,
+    knee: 6,
+    ratio: 12,
+    attack: 0.003,
+    release: 0.18,
+  });
+  limiter.connect(ctx.destination);
+
+  const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+  const samples = noise.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+
+  const tail = ctx.createBuffer(2, Math.floor(ctx.sampleRate * 1.8), ctx.sampleRate);
+  for (let channel = 0; channel < 2; channel++) {
+    const data = tail.getChannelData(channel);
+    for (let i = 0; i < data.length; i++)
+      data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 3;
+  }
+
+  const se = new GainNode(ctx);
+  const bgm = new GainNode(ctx);
+  const hall = new ConvolverNode(ctx, { buffer: tail });
+  se.connect(limiter);
+  bgm.connect(limiter);
+  hall.connect(new GainNode(ctx, { gain: 0.5 })).connect(se);
+  return { ctx, se, bgm, hall, noise };
+}
+
+function applyVolumes() {
+  if (!audio) return;
+  const { bgmVolume, seVolume } = getPrefs();
+  audio.bgm.gain.value = bgmVolume * 0.55;
+  audio.se.gain.value = seVolume;
+}
+onPrefs(applyVolumes);
+
+/** Must run inside a tap at least once; browsers keep audio locked until then. */
+export function unlockAudio() {
+  // iOS otherwise treats Web Audio as a ringtone and the mute switch kills it.
+  if (navigator.audioSession)
+    navigator.audioSession.type = capturing ? "play-and-record" : "playback";
+  if (!audio) {
+    audio = build();
+    applyVolumes();
+  }
+  if (audio.ctx.state !== "running") {
+    skew = null;
+    void audio.ctx.resume();
+  }
+}
+
+export function setCapturing(on: boolean) {
+  capturing = on;
+  // Opening the microphone can reroute the speaker, and its latency with it.
+  skew = null;
+  unlockAudio();
+}
+
+/** Null until the device can actually make a sound. */
+export const getAudio = () => (audio?.ctx.state === "running" ? audio : null);
+
+/**
+ * The context time that reaches the listener's ears at `localTime`
+ * (`performance.now()` ms), speaker latency included.
+ */
+export function contextTimeAt({ ctx }: Audio, localTime: number): number {
+  const stamp = ctx.getOutputTimestamp?.();
+  let measured: number;
+  if (stamp?.contextTime && stamp.performanceTime) {
+    measured = stamp.contextTime - stamp.performanceTime / 1000;
+  } else {
+    measured =
+      ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0) - performance.now() / 1000;
+  }
+  // Single readings jitter by a buffer or so; a real jump means the output
+  // route changed or the context was suspended.
+  skew = skew === null || Math.abs(measured - skew) > 0.08 ? measured : skew + (measured - skew) * 0.05;
+  return localTime / 1000 + skew - getPrefs().audioOffset / 1000;
+}
+
+document.addEventListener("pointerdown", () => audio && unlockAudio(), { passive: true });
+document.addEventListener("visibilitychange", () => {
+  if (!audio) return;
+  if (document.hidden) void audio.ctx.suspend();
+  else unlockAudio();
+});

@@ -1,0 +1,120 @@
+preset = "github.com/yukimemi/pj-presets:web-react"
+applied_at = "2026-12-31T06:51:24.9110358Z"
+
+[[templates]]
+source = "github.com/yukimemi/pj-base"
+rev = "4fc461379b7539f24276364805781838b92258a2"
+version = "0.18.0"
+
+[[templates]]
+source = "github.com/yukimemi/pj-pnpm"
+rev = "ea441194f5af20266c9b07664d40b8517fb05138"
+version = "0.3.0"
+
+[[templates]]
+source = "github.com/yukimemi/pj-react-web"
+rev = "c8336b952dd96a05c63ca4e04458bd0d6bb6449d"
+version = "0.3.0"
+
+[vars]
+project = "rasuichi"
+
+[files.".agents/skills/renri/SKILL.md"]
+once_applied = true
+
+[files.".claude/skills/renri/SKILL.md"]
+once_applied = true
+
+[files.".editorconfig"]
+content_hash = "df3d6e27040e82c12677ac073ca9676cc92bffa2cb1b875bfe63d12b4dd1135b"
+
+[files.".gemini/settings.json"]
+content_hash = "486c974de88903113ed99b4e643432b7050e88f1031276f5263e8da7b43fe11e"
+
+[files.".gitattributes"]
+content_hash = "6d380d1ecc2f882c2011429d548a6f3c774b74f0c757d884453e4667172acc2a"
+
+[files.".github/workflows/apm-bump.yml"]
+content_hash = "1060fe98a399cc7d197fac1bfd514b060b68a6b024878f819a8395d0a8e326c2"
+
+[files.".github/workflows/ci.yml"]
+content_hash = "b76cef5efc3ebe4f98cef471f0e5c4b6c1ade4a299862e3396efd25c76c6f8b2"
+
+[files.".github/workflows/kata-apply.yml"]
+content_hash = "6f830e83fba4eb43b85d6476c2a41900218b7e59b64d86b623ec63e7f610fa9a"
+
+[files.".gitignore"]
+content_hash = "99ce77ba843c5bee84182b768f18a501f6e76eef3731eb0e899997b33b7c8468"
+
+[files.".kata/vars.toml"]
+once_applied = true
+
+[files."AGENTS.md"]
+content_hash = "e189f3ce81924eb197724a7db2a05c3089d9fb33c6fb9db7d3c9255eb2df8824"
+
+[files."GEMINI.md"]
+content_hash = "3670f70a2f0be4013926bab6e878b90a42ad64c17899080aef4d193b246fa390"
+
+[files.LICENSE]
+once_applied = true
+
+[files."OPENCODE.md"]
+content_hash = "11993dc7feec5fca8e83934f135de33879b88f100c48aeba0729de2f57a11a48"
+
+[files."apm.lock.yaml"]
+once_applied = true
+
+[files."apm.yml"]
+once_applied = true
+
+[files."eslint.config.js"]
+once_applied = true
+
+[files."index.html"]
+once_applied = true
+
+[files."opencode.json"]
+content_hash = "2ada1cf4347db9e98fadd67ca72cd9e29042c5bf6ab719d666b5d71f97663e81"
+
+[files."package.json"]
+once_applied = true
+
+[files."postcss.config.js"]
+content_hash = "5b0bc4c78be977cd81f947fb5563aaa7cc6d451e6f1c53a3260b7656a7144d20"
+
+[files."public/favicon.svg"]
+once_applied = true
+
+[files."renovate.json"]
+content_hash = "a37178a1ae08b8b14a4ea4db74914b7997bd98319998a690fbee489527dca42b"
+once_applied = true
+
+[files."renri.toml"]
+content_hash = "e24eaf714b320525e82754e8e72dbdc34a21435987d3728a51c840fdd0759e85"
+
+[files."src/App.tsx"]
+once_applied = true
+
+[files."src/index.css"]
+once_applied = true
+
+[files."src/main.tsx"]
+once_applied = true
+
+[files."src/vite-env.d.ts"]
+once_applied = true
+
+[files."tailwind.config.js"]
+once_applied = true
+
+[files."tsconfig.app.json"]
+once_applied = true
+
+[files."tsconfig.json"]
+content_hash = "770b4140bbb581e2dfd9ea9946ffc9c75a1d86ba7d2db5f77c83e37cbdf9d808"
+
+[files."tsconfig.node.json"]
+once_applied = true
+
+[files."vite.config.ts"]
+once_applied = true

@@ -1,0 +1,16 @@
+# magi reviewing rasuichi. Only what is peculiar to this checkout lives here;
+# the roster and run shape belong to the machine-wide config.
+
+[verify]
+# ci.yml's `check` job, in order, through bun: pnpm does not resolve in the
+# environment magi runs in. bun reads pnpm-lock.yaml; the bun.lock it migrates
+# to is deleted so magi never commits it.
+gate = [
+  "bun install --frozen-lockfile --ignore-scripts; s=$?; rm -f bun.lock; exit $s",
+  "bun run lint",
+  "bun run build",
+  "bun run test",
+]
+
+[merge]
+base = "main"
