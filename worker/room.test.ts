@@ -175,6 +175,21 @@ describe("room", () => {
     expect(tick(room, room.busyUntil - 1, rng)).toBeNull();
   });
 
+  it("does not time out an overdue player during a call's show", () => {
+    const room = createRoom("1234", 0);
+    const a = seat(room, "a");
+    const b = seat(room, "b");
+    must(room, a, { t: "start" });
+    room.turnLimit = 15;
+    const game = room.game!;
+    game.turn = game.seats.findIndex((s) => s.id === b);
+    drop(room, b, room.openedAt + 5000);
+    game.uncalled = game.seats.findIndex((s) => s.id === a);
+    must(room, a, { t: "call" }, room.openedAt + 15_500);
+    expect(nextAction(room)!.at).toBe(room.busyUntil);
+    expect(tick(room, room.busyUntil - 1, rng)).toBeNull();
+  });
+
   it("stands still while every phone is gone", () => {
     const room = createRoom("1234", 0);
     const a = seat(room, "a");

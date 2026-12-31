@@ -396,19 +396,17 @@ export function nextAction(room: RoomState): NextAction | null {
     let at = Infinity;
     let dropped = false;
     if (player.token === null || player.auto)
-      at = Math.max(
-        room.busyUntil,
-        room.openedAt + room.thinkMs + (game.uncalled === null ? 0 : CATCH_MS),
-      );
+      at = room.openedAt + room.thinkMs + (game.uncalled === null ? 0 : CATCH_MS);
     else {
       if (room.turnLimit) at = room.openedAt + room.turnLimit * 1000;
       if (!player.connected) {
-        // A call or catch shown meanwhile is not theirs to lose the turn over.
-        const limit = Math.max(room.busyUntil, Math.max(room.openedAt, player.droppedAt) + DROPPED_MS);
+        const limit = Math.max(room.openedAt, player.droppedAt) + DROPPED_MS;
         if (limit < at) at = limit;
         dropped = true;
       }
     }
+    // Nobody's turn is settled while a call or catch is still being shown.
+    at = Math.max(at, room.busyUntil);
     if (at < (soonest?.at ?? Infinity)) soonest = { seat, at, dropped };
   }
   return soonest;
