@@ -194,7 +194,7 @@ export class RoomClient {
   private finishTuning({ shift, fault, faults }: Extract<ServerMessage, { t: "tuned" }>) {
     const details = faults.length && (this.listened || fault === null)
       ? `（${faults.map(({ name, fault }) =>
-        `${name}：${fault === "unheard" ? "聞き取り不足" : "タイミングが不安定"}`,
+        `${name}：${fault === "unheard" ? "聞こえない" : "タイミングが不安定"}`,
       ).join("、")}）`
       : "";
     if (shift === null) {
