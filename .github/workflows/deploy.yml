@@ -4,6 +4,12 @@ name: Deploy
 on:
   push:
     branches: [main]
+    # A deploy drops every open socket, so skip what players never see.
+    paths-ignore:
+      - "**.md"
+      - "assets/**"
+      - "scripts/demo/**"
+      - ".github/workflows/demo.yml"
   workflow_dispatch:
 
 permissions:
