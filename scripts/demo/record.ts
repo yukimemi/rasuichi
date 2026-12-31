@@ -269,6 +269,7 @@ async function main() {
     try {
       const page = context.pages()[0] ?? (await context.newPage());
       const errors: string[] = [];
+      page.on("crash", () => errors.push("the page crashed"));
       page.on("pageerror", (error) => errors.push(error.message));
       const phones = PHONES.map((_, i) => new Phone(page, i));
       const events: TimedEvent[] = [];
@@ -304,7 +305,14 @@ async function main() {
         await phones[phone].turn(hand);
         await act(phones[phone], message, hand);
       }
-      while (events.at(-1)?.type !== "over") await wait(50);
+      const deadline = Date.now() + 60_000;
+      while (events.at(-1)?.type !== "over") {
+        if (errors.length) throw new Error(`the page threw: ${errors.join("; ")}`);
+        const down = children.find((child) => child.exitCode !== null);
+        if (down) throw new Error(`wrangler dev exited (${down.exitCode}) before the round was over`);
+        if (Date.now() > deadline) throw new Error("the round never ended: no `over` within 60s of the last tap");
+        await wait(50);
+      }
       const parts = scenes(events);
       await wait(Math.max(0, parts.at(-1)![1] - Date.now()) + 200);
       const frames = await wrap();
