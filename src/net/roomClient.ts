@@ -1,6 +1,6 @@
 import { Bgm } from "../audio/bgm.ts";
 import { playChirp, playEffect, playMyTurn, playSoundcheck } from "../audio/effects.ts";
-import { contextTimeAt, getAudio, unlockAudio } from "../audio/engine.ts";
+import { contextTimeAt, getAudio, holdAudio, unlockAudio } from "../audio/engine.ts";
 import { Mic } from "../audio/mic.ts";
 import { type Banner, celebrate, stageEvent } from "../fx/director.ts";
 import { type Card, colorOf } from "../game/cards.ts";
@@ -40,6 +40,8 @@ const FATAL: readonly Denial[] = ["noRoom", "roomFull", "removed"];
 const PONG_MS = 4000;
 /** A sound this late would land on top of the next one. */
 const TOO_LATE_MS = 150;
+/** From the first beep of a sound check to the end of the last. */
+const SOUNDCHECK_MS = 2000;
 /** Older plays are buried anyway. */
 const PILE_DEPTH = 5;
 
@@ -170,9 +172,12 @@ export class RoomClient {
     this.bgm.hushUntil(endsAt);
     this.announce("🎤 音を合わせています。静かに…", left + 6000);
     const audio = getAudio();
-    if (audio)
+    if (audio) {
+      // Replacing the context would drop these chirps.
+      holdAudio(this.clock.toLocal(endsAt));
       for (const { id, at } of slots)
         if (id === you) playChirp(audio, contextTimeAt(audio, this.clock.toLocal(at)));
+    }
     const { mic } = this;
     if (!mic) return;
     this.measureTimer = window.setTimeout(async () => {
@@ -279,7 +284,11 @@ export class RoomClient {
         break;
       case "soundcheck": {
         const audio = getAudio();
-        if (audio) playSoundcheck(audio, contextTimeAt(audio, this.clock.toLocal(message.at)));
+        if (audio) {
+          const at = this.clock.toLocal(message.at);
+          holdAudio(at + SOUNDCHECK_MS);
+          playSoundcheck(audio, contextTimeAt(audio, at));
+        }
         break;
       }
       case "tune":

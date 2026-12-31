@@ -21,8 +21,10 @@ const PACE_CHECK_MS = 500;
 /** Rebuilding interrupts the music, so a phone it does not help gets longer breaks. */
 let rebuildPause = 15_000;
 let rebuildAfter = 0;
-/** The replacement, built but not yet allowed to play; the old context keeps going meanwhile. */
-let pending: Audio | null = null;
+/** Sounds already queued on the context that a rebuild would throw away. */
+let heldUntil = 0;
+/** A replacement that has not started yet; the slow context plays on meanwhile. */
+let spare: Audio | null = null;
 
 const announceState = () => {
   for (const listener of stateListeners) listener();
@@ -31,6 +33,7 @@ const announceState = () => {
 function build(latencyHint: AudioContextLatencyCategory): Audio {
   const ctx = new AudioContext({ latencyHint });
   ctx.onstatechange = () => {
+    if (spare?.ctx === ctx) return promote();
     pace.reset();
     announceState();
   };
@@ -77,34 +80,36 @@ function rebuildWhenOff() {
   const running = getAudio();
   // The recording is timed against the context it was opened on.
   if (!running || capturing) return pace.reset();
-  if (pending) {
-    // Without a tap the browser may refuse to start it; the next one unlocks it.
-    if (pending.ctx.state === "running") adopt(pending);
-    return;
-  }
   const now = performance.now();
-  if (!pace.isOff(running.ctx.currentTime, now / 1000) || now < rebuildAfter) return;
+  if (spare || !pace.isOff(running.ctx.currentTime, now / 1000)) return;
+  if (now < rebuildAfter || now < heldUntil) return;
   rebuildAfter = now + rebuildPause;
   rebuildPause *= 2;
   pace.reset();
-  try {
-    // Larger buffers, in case the phone was merely too busy for small ones.
-    pending = build("balanced");
-  } catch {
-    // Out of contexts: music at the wrong speed beats none at all.
-    return;
-  }
-  void pending.ctx.resume();
+  // Larger buffers, in case the phone was merely too busy for small ones.
+  // The slow context keeps playing until this one runs: a phone out of
+  // contexts, or one that wants a tap first, would otherwise fall silent.
+  spare = build("balanced");
+  void spare.ctx.resume();
+  promote();
 }
 
-function adopt(fresh: Audio) {
-  const old = audio;
-  if (old) {
-    old.ctx.onstatechange = null;
-    void old.ctx.close();
+/** Swaps in the replacement once it can actually make a sound. */
+function promote() {
+  const next = spare;
+  if (!next || next.ctx.state !== "running") return;
+  spare = null;
+  // Sounds and a recording on the old context would be lost; a later check retries.
+  if (capturing || performance.now() < heldUntil) {
+    next.ctx.onstatechange = null;
+    void next.ctx.close();
+    return;
   }
-  pending = null;
-  audio = fresh;
+  if (audio) {
+    audio.ctx.onstatechange = null;
+    void audio.ctx.close();
+  }
+  audio = next;
   skew = null;
   pace.reset();
   applyVolumes();
@@ -125,7 +130,13 @@ export function unlockAudio() {
     skew = null;
     void audio.ctx.resume();
   }
-  if (pending && pending.ctx.state !== "running") void pending.ctx.resume();
+  // Without a tap iOS may refuse to start the replacement.
+  if (spare && !capturing) void spare.ctx.resume();
+}
+
+/** Keeps the current context until `localTime` (`performance.now()` ms), for sounds already scheduled on it. */
+export function holdAudio(localTime: number) {
+  heldUntil = Math.max(heldUntil, localTime);
 }
 
 export function setCapturing(on: boolean) {
@@ -172,6 +183,6 @@ document.addEventListener("visibilitychange", () => {
   if (!audio) return;
   if (document.hidden) {
     void audio.ctx.suspend();
-    if (pending) void pending.ctx.suspend();
+    void spare?.ctx.suspend();
   } else unlockAudio();
 });
