@@ -39,8 +39,8 @@ import {
 } from "../src/game/protocol.ts";
 import { DEFAULT_RULES, mergeRules, type Rules } from "../src/game/rules.ts";
 
-/** How long the table waits for someone who dropped before the CPU steps in. */
-const DROPPED_MS = 20_000;
+/** How long after a phone was last heard from the CPU steps in for it. */
+const DROPPED_MS = 60_000;
 /** Extra time a CPU leaves people to call, or to catch someone who did not. */
 const CATCH_MS = 2200;
 /** Room for one late chirp before the next phone's. */
@@ -398,12 +398,13 @@ export function nextAction(room: RoomState): NextAction | null {
     if (!player) continue;
     let at = Infinity;
     let dropped = false;
-    if (player.token === null || player.auto)
-      at = room.openedAt + room.thinkMs + (game.uncalled === null ? 0 : CATCH_MS);
+    const cpuAt = room.openedAt + room.thinkMs + (game.uncalled === null ? 0 : CATCH_MS);
+    if (player.token === null || player.auto) at = cpuAt;
     else {
       if (room.turnLimit) at = room.openedAt + room.turnLimit * 1000;
       if (!player.connected) {
-        const limit = Math.max(room.openedAt, player.droppedAt) + DROPPED_MS;
+        // The wait runs from the disconnection, not from each new turn.
+        const limit = Math.max(cpuAt, player.droppedAt + DROPPED_MS);
         if (limit < at) at = limit;
         dropped = true;
       }
