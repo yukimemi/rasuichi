@@ -32,6 +32,7 @@ import {
   type TableView,
   type TimedEvent,
   type Track,
+  type TuningFault,
   type TuningSlot,
   TURN_LIMITS,
   type TurnLimit,
@@ -44,6 +45,8 @@ const DROPPED_MS = 20_000;
 const CATCH_MS = 2200;
 /** Room for one late chirp before the next phone's. */
 const TUNING_SLOT_MS = 1300;
+/** Two rounds have to agree; the third is for whatever drowned one out. */
+const TUNING_ROUNDS = 3;
 /** How long the listener may take to work out the result. */
 const TUNING_GRACE_MS = 10_000;
 const BOT_NAMES = ["タロウ", "ハナコ", "ゴン", "モモ", "キング", "ミケ", "ハチ"];
@@ -424,7 +427,7 @@ export function tick(room: RoomState, now: number, rng: () => number): Update | 
   return advance(room, game, actForSeat(game, action.seat, rng), now, rng);
 }
 
-/** Has every connected phone chirp alone, twice, while `listener` records. */
+/** Has every connected phone chirp alone, in rounds, while `listener` records. */
 export function planTuning(
   room: RoomState,
   listener: string,
@@ -435,27 +438,38 @@ export function planTuning(
   const phones = room.players.filter((p) => p.connected).map((p) => p.id);
   if (phones.length < 2) return "tooFew";
   const start = now + 1200;
-  const slots = [...phones, ...phones].map((id, i) => ({ id, at: start + i * TUNING_SLOT_MS }));
+  const slots = Array.from({ length: phones.length * TUNING_ROUNDS }, (_, i) => ({
+    id: phones[i % phones.length],
+    at: start + i * TUNING_SLOT_MS,
+  }));
   const endsAt = start + slots.length * TUNING_SLOT_MS;
   room.tuning = { listener, phones, endsAt };
   return { slots, endsAt };
 }
 
-/** Closes the run; a phone the listener missed maps to null. */
+/** Closes the run. Only a phone with a `fault` is to blame for a missing `shift`. */
 export function finishTuning(
   room: RoomState,
   id: string,
-  shifts: unknown,
+  { shifts, faults }: { shifts?: unknown; faults?: unknown },
   now: number,
-): Map<string, number | null> | Denial {
+): Map<string, { shift: number | null; fault: TuningFault | null }> | Denial {
   const { tuning } = room;
   if (tuning?.listener !== id || now > tuning.endsAt + TUNING_GRACE_MS) return "badMessage";
   room.tuning = null;
-  const reported = new Map(Object.entries(shifts ?? {}));
+  const reported = new Map<string, unknown>(Object.entries(shifts ?? {}));
+  const blamed = new Map<string, unknown>(Object.entries(faults ?? {}));
   return new Map(
     tuning.phones.map((phone) => {
-      const shift: unknown = reported.get(phone);
-      return [phone, typeof shift === "number" && Number.isFinite(shift) ? shift : null];
+      const shift = reported.get(phone);
+      const fault = blamed.get(phone);
+      return [
+        phone,
+        {
+          shift: typeof shift === "number" && Number.isFinite(shift) ? shift : null,
+          fault: fault === "unheard" || fault === "unsteady" ? fault : null,
+        },
+      ];
     }),
   );
 }

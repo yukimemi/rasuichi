@@ -128,12 +128,24 @@ export class Room extends DurableObject<Env> {
     }
 
     if (message.t === "tuned") {
-      const shifts = finishTuning(room, id, message.shifts, now);
-      if (typeof shifts === "string") return send(ws, { t: "denied", reason: shifts });
-      const missed = room.players.filter((p) => shifts.get(p.id) === null).map((p) => p.name);
+      const results = finishTuning(room, id, message, now);
+      if (typeof results === "string") return send(ws, { t: "denied", reason: results });
+      const faults: Extract<ServerMessage, { t: "tuned" }>["faults"] = [];
+      const missed: string[] = [];
+      const namesOnly = message.faults === undefined;
+      for (const { id, name } of room.players) {
+        const result = results.get(id);
+        if (!result) continue;
+        if (result.fault) {
+          faults.push({ name, fault: result.fault });
+          missed.push(name);
+        } else if (namesOnly && result.shift === null) {
+          missed.push(name);
+        }
+      }
       for (const peer of this.ctx.getWebSockets()) {
-        const shift = shifts.get((peer.deserializeAttachment() as string | null) ?? "");
-        if (shift !== undefined) send(peer, { t: "tuned", shift, missed });
+        const result = results.get((peer.deserializeAttachment() as string | null) ?? "");
+        if (result) send(peer, { t: "tuned", ...result, faults, missed });
       }
       return this.save();
     }

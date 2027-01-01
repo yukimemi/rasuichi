@@ -1,4 +1,6 @@
-/** Two rounds that disagree by more than this heard something else. */
+import type { TuningFault } from "../game/protocol.ts";
+
+/** Rounds that disagree by more than this did not hear the same thing. */
 const AGREE_MS = 12;
 /** Peak over background. Pure noise tops out around 5. */
 const CLEAR = 7;
@@ -44,21 +46,40 @@ export function findChirp(
   return at * step;
 }
 
+/** The delay most rounds agree on; one cough or dropout must not spoil the rest. */
+function agreed(rounds: readonly (number | null)[]): number | TuningFault {
+  const found = rounds.filter((d) => d !== null).sort((a, b) => a - b);
+  if (found.length < 2) return "unheard";
+  let best: number[] = [];
+  for (let i = 0; i < found.length; i++) {
+    const group = found.slice(i).filter((d) => d - found[i] <= AGREE_MS);
+    if (group.length > best.length) best = group;
+  }
+  if (best.length < 2) return "unsteady";
+  return best.reduce((a, b) => a + b, 0) / best.length;
+}
+
 /**
  * How much earlier each phone should play, from the delays one microphone
  * measured. That microphone's own lag is in every delay alike, so it cancels.
+ * `faults` names the phones that could not be placed; with fewer than two left
+ * there is nothing to compare, and no phone gets a shift.
  */
-export function shiftsFrom(delays: ReadonlyMap<string, (number | null)[]>): Record<string, number> {
+export function shiftsFrom(delays: ReadonlyMap<string, (number | null)[]>): {
+  shifts: Record<string, number>;
+  faults: Record<string, TuningFault>;
+} {
   const heard: [id: string, delay: number][] = [];
+  const faults: Record<string, TuningFault> = {};
   for (const [id, rounds] of delays) {
-    const found = rounds.filter((d) => d !== null);
-    if (found.length < 2 || Math.max(...found) - Math.min(...found) > AGREE_MS) continue;
-    heard.push([id, found.reduce((a, b) => a + b, 0) / found.length]);
+    const delay = agreed(rounds);
+    if (typeof delay === "number") heard.push([id, delay]);
+    else faults[id] = delay;
   }
-  if (heard.length < 2) return {};
+  if (heard.length < 2) return { shifts: {}, faults };
   const sorted = heard.map(([, d]) => d).sort((a, b) => a - b);
   const middle = sorted.length >> 1;
   const target =
     sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-  return Object.fromEntries(heard.map(([id, d]) => [id, d - target]));
+  return { shifts: Object.fromEntries(heard.map(([id, d]) => [id, d - target])), faults };
 }

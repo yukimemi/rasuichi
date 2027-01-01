@@ -83,6 +83,9 @@ export interface TuningSlot {
   at: number;
 }
 
+/** Why the listener could not place a phone. */
+export type TuningFault = "unheard" | "unsteady";
+
 export type ClientMessage =
   | { t: "hello"; token: string; name: string; avatar: string }
   | { t: "ping"; c: number }
@@ -109,7 +112,7 @@ export type ClientMessage =
   /** This phone's microphone is open; have everyone chirp in turn. */
   | { t: "tune" }
   /** What the listener worked out: ms each phone should play earlier. */
-  | { t: "tuned"; shifts: Record<string, number> }
+  | { t: "tuned"; shifts: Record<string, number>; faults: Record<string, TuningFault> }
   | { t: "leave" };
 
 export type Denial =
@@ -130,8 +133,15 @@ export type ServerMessage =
   | { t: "state"; view: RoomView; events: TimedEvent[]; applyAt: number }
   | { t: "soundcheck"; at: number }
   | { t: "tune"; listener: string; slots: TuningSlot[]; endsAt: number }
-  /** `shift` is null for a phone the listener could not hear. */
-  | { t: "tuned"; shift: number | null; missed: string[] }
+  /** `shift` is null when this phone could not be compared; `fault` is set if it was the reason. */
+  | {
+      t: "tuned";
+      shift: number | null;
+      fault: TuningFault | null;
+      faults: { name: string; fault: TuningFault }[];
+      /** Names only, for tabs that still run the previous client after a deploy. */
+      missed: string[];
+    }
   | { t: "denied"; reason: Denial };
 
 /** Head start that lets every phone hear about an event before it plays. */
