@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { unlockAudio } from "../audio/engine.ts";
 import { AVATARS, type Denial, NAME_LENGTH } from "../game/protocol.ts";
 import { setPrefs, usePrefs } from "../prefs.ts";
@@ -8,6 +8,9 @@ const FAREWELL: Partial<Record<Denial, string>> = {
   roomFull: "その部屋は満員です。",
   removed: "部屋から退出しました。",
 };
+
+/** Where new rooms are made now, for this game and all the others. */
+const PARTY = "https://yukimemi.party/";
 
 export function Home({
   invited,
@@ -21,24 +24,14 @@ export function Home({
 }) {
   const { name, avatar, lastRoom } = usePrefs();
   const [code, setCode] = useState(invited ?? "");
-  const [error, setError] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
   const named = name.trim() !== "";
-  const message = error ?? (reason && FAREWELL[reason]);
+  const message = reason && FAREWELL[reason];
 
-  const create = async () => {
-    unlockAudio();
-    setCreating(true);
-    try {
-      const response = await fetch("/api/rooms", { method: "POST" });
-      if (!response.ok) throw new Error(String(response.status));
-      const room = (await response.json()) as { code: string };
-      onEnter(room.code);
-    } catch {
-      setError("部屋をつくれませんでした。通信状態を確認して、もう一度押してください。");
-      setCreating(false);
-    }
-  };
+  const moved = invited === null && reason === null;
+  useEffect(() => {
+    if (moved) location.replace(PARTY);
+  }, [moved]);
+  if (moved) return null;
 
   return (
     <div className="home">
@@ -94,18 +87,14 @@ export function Home({
           aria-label="部屋番号"
           onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
         />
-        <button type="submit" className={invited ? "btn btn-go" : "btn"} disabled={!named || code.length !== 4}>
+        <button type="submit" className="btn" disabled={!named || code.length !== 4}>
           {code !== "" && code === lastRoom ? "この部屋に戻る" : "部屋に入る"}
         </button>
       </form>
-      <button
-        type="button"
-        className={invited ? "btn btn-wide" : "btn btn-go btn-wide"}
-        disabled={!named || creating}
-        onClick={() => void create()}
-      >
-        新しい部屋をつくる
-      </button>
+      <a className="btn btn-go btn-wide moved" href={PARTY}>
+        新しい部屋は yukimemi.party で
+      </a>
+      <p className="hint">このゲームは引っ越しました。ここでは、前からある部屋の続きだけ遊べます。</p>
       {!named && <p className="hint">なまえを入れると始められます</p>}
     </div>
   );
