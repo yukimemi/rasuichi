@@ -1,7 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import type { ClientMessage, ServerMessage } from "../src/game/protocol.ts";
 import {
-  createRoom,
   drop,
   finishTuning,
   handle,
@@ -30,14 +29,6 @@ function random(): number {
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
-
-    if (pathname === "/api/rooms" && request.method === "POST") {
-      for (let attempt = 0; attempt < 20; attempt++) {
-        const code = String(Math.floor(random() * 10000)).padStart(4, "0");
-        if (await env.ROOMS.getByName(code).claim(code)) return Response.json({ code });
-      }
-      return Response.json({ error: "no free room code" }, { status: 503 });
-    }
 
     const match = /^\/api\/rooms\/(\d{4})\/ws$/.exec(pathname);
     if (match) {
@@ -80,13 +71,6 @@ export class Room extends DurableObject<Env> {
     void ctx.blockConcurrencyWhile(async () => {
       this.room = (await ctx.storage.get<RoomState>("room")) ?? null;
     });
-  }
-
-  async claim(code: string): Promise<boolean> {
-    if (this.room) return false;
-    this.room = createRoom(code, Date.now());
-    await this.save();
-    return true;
   }
 
   override fetch(): Response {
