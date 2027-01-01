@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { unlockAudio } from "../audio/engine.ts";
 import { AVATARS, type Denial, NAME_LENGTH } from "../game/protocol.ts";
 import { setPrefs, usePrefs } from "../prefs.ts";
@@ -26,12 +26,6 @@ export function Home({
   const [code, setCode] = useState(invited ?? "");
   const named = name.trim() !== "";
   const message = reason && FAREWELL[reason];
-
-  const moved = invited === null && reason === null;
-  useEffect(() => {
-    if (moved) location.replace(PARTY);
-  }, [moved]);
-  if (moved) return null;
 
   return (
     <div className="home">

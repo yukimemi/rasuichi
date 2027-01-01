@@ -37,7 +37,7 @@ import {
   TURN_LIMITS,
   type TurnLimit,
 } from "../src/game/protocol.ts";
-import { DEFAULT_RULES, mergeRules, type Rules } from "../src/game/rules.ts";
+import { mergeRules, type Rules } from "../src/game/rules.ts";
 
 /** How long after a phone was last heard from the CPU steps in for it. */
 const DROPPED_MS = 60_000;
@@ -94,25 +94,6 @@ export interface Update {
   events: TimedEvent[];
   applyAt: number;
 }
-
-export const createRoom = (code: string, now: number): RoomState => ({
-  code,
-  nextId: 1,
-  host: null,
-  players: [],
-  rules: DEFAULT_RULES,
-  turnLimit: 0,
-  bgmMode: "ensemble",
-  bgm: { track: "lobby", startAt: now },
-  round: 0,
-  game: null,
-  order: null,
-  busyUntil: 0,
-  openedAt: 0,
-  thinkMs: 0,
-  paused: null,
-  tuning: null,
-});
 
 const seatOf = (room: RoomState, id: string) =>
   room.game?.seats.findIndex((s) => s.id === id) ?? -1;

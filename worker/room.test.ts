@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ClientMessage } from "../src/game/protocol.ts";
+import { DEFAULT_RULES } from "../src/game/rules.ts";
 import {
-  createRoom,
   drop,
   finishTuning,
   handle,
@@ -14,6 +14,25 @@ import {
 } from "./room.ts";
 
 const rng = Math.random;
+
+const createRoom = (code: string, now: number): RoomState => ({
+  code,
+  nextId: 1,
+  host: null,
+  players: [],
+  rules: DEFAULT_RULES,
+  turnLimit: 0,
+  bgmMode: "ensemble",
+  bgm: { track: "lobby", startAt: now },
+  round: 0,
+  game: null,
+  order: null,
+  busyUntil: 0,
+  openedAt: 0,
+  thinkMs: 0,
+  paused: null,
+  tuning: null,
+});
 
 function seat(room: RoomState, name: string): string {
   const player = join(room, `token-of-${name}-000000`, name, "🦁");
