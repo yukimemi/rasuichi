@@ -56,6 +56,21 @@ export default {
  */
 const ALARM_SLACK_MS = 25;
 
+/**
+ * Phones ping every 8 seconds. One that lost its network or went to sleep may
+ * never close its socket, so this much silence counts as gone.
+ */
+const SILENT_MS = 30_000;
+
+/** Kept on each socket, so that it survives hibernation without a storage write. */
+interface Seated {
+  id: string;
+  /** When the phone last pinged. */
+  heard: number;
+}
+
+const seatedOn = (ws: WebSocket) => ws.deserializeAttachment() as Seated | null;
+
 /** One room. All state is in storage, so hibernating mid-round loses nothing. */
 export class Room extends DurableObject<Env> {
   private room: RoomState | null = null;
@@ -90,7 +105,13 @@ export class Room extends DurableObject<Env> {
     }
     if (typeof message !== "object" || message === null)
       return send(ws, { t: "denied", reason: "badMessage" });
-    if (message.t === "ping") return send(ws, { t: "pong", c: message.c, s: now });
+    if (message.t === "ping") {
+      send(ws, { t: "pong", c: message.c, s: now });
+      const seated = seatedOn(ws);
+      if (seated) ws.serializeAttachment({ ...seated, heard: now } satisfies Seated);
+      if (this.dropSilent(now)) await this.commit({ events: [], applyAt: 0 });
+      return;
+    }
 
     const { room } = this;
     if (!room) {
@@ -106,11 +127,11 @@ export class Room extends DurableObject<Env> {
         send(ws, { t: "denied", reason: player });
         return ws.close(4003, player);
       }
-      ws.serializeAttachment(player.id);
+      ws.serializeAttachment({ id: player.id, heard: now } satisfies Seated);
       return this.commit({ events: [], applyAt: 0 });
     }
 
-    const id = ws.deserializeAttachment() as string | null;
+    const id = seatedOn(ws)?.id;
     if (!id) return send(ws, { t: "denied", reason: "badMessage" });
 
     if (message.t === "soundcheck") {
@@ -144,7 +165,7 @@ export class Room extends DurableObject<Env> {
         }
       }
       for (const peer of this.ctx.getWebSockets()) {
-        const result = results.get((peer.deserializeAttachment() as string | null) ?? "");
+        const result = results.get(seatedOn(peer)?.id ?? "");
         if (result) send(peer, { t: "tuned", ...result, faults, missed });
       }
       return this.save();
@@ -156,12 +177,12 @@ export class Room extends DurableObject<Env> {
   }
 
   override async webSocketClose(ws: WebSocket) {
-    const id = ws.deserializeAttachment() as string | null;
+    const id = seatedOn(ws)?.id;
     if (!this.room || !id) return;
     // The same phone may already be back on a newer socket.
     const elsewhere = this.ctx
       .getWebSockets()
-      .some((peer) => peer !== ws && peer.deserializeAttachment() === id);
+      .some((peer) => peer !== ws && seatedOn(peer)?.id === id);
     if (elsewhere) return;
     drop(this.room, id, Date.now());
     await this.commit({ events: [], applyAt: 0 });
@@ -171,11 +192,33 @@ export class Room extends DurableObject<Env> {
     await this.webSocketClose(ws);
   }
 
+  /** Hangs up on phones that stopped pinging. True if that left a seat empty. */
+  private dropSilent(now: number): boolean {
+    const { room } = this;
+    if (!room) return false;
+    let dropped = false;
+    const sockets = this.ctx.getWebSockets();
+    for (const ws of sockets) {
+      const seated = seatedOn(ws);
+      if (!seated || now - seated.heard < SILENT_MS) continue;
+      // Its close event may come much later, and must not count as a second drop.
+      ws.serializeAttachment(null);
+      ws.close(4002, "silent");
+      if (sockets.some((peer) => seatedOn(peer)?.id === seated.id)) continue;
+      drop(room, seated.id, seated.heard);
+      dropped = true;
+    }
+    return dropped;
+  }
+
   override async alarm() {
     const { room } = this;
     if (!room) return;
-    const update = tick(room, Date.now() + ALARM_SLACK_MS, random);
+    const now = Date.now();
+    const dropped = this.dropSilent(now);
+    const update = tick(room, now + ALARM_SLACK_MS, random);
     if (update) return this.commit(update);
+    if (dropped) return this.commit({ events: [], applyAt: 0 });
     if (nextAction(room) || room.players.some((p) => p.connected)) return this.save();
     this.room = null;
     await this.ctx.storage.deleteAll();
@@ -186,7 +229,7 @@ export class Room extends DurableObject<Env> {
     if (!room) return;
     const seated = new Set(room.players.map((p) => p.id));
     for (const ws of this.ctx.getWebSockets()) {
-      const id = ws.deserializeAttachment() as string | null;
+      const id = seatedOn(ws)?.id;
       if (!id) continue;
       if (seated.has(id) && !room.players.find((p) => p.id === id)?.leaving)
         send(ws, { t: "state", view: viewFor(room, id), ...update });
